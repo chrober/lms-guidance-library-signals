@@ -1,14 +1,13 @@
 # Artist and album listening-history guidance
 
-Status: **implementation in progress**, 11 November 2026. The native provider,
-provider settings and both hosts have aggregate-signal changes on coordinated
-feature branches. A development build is deployed on the test Pi but has not
-been released. Better Call Bliss's separate repeat-identity default alignment
-is already implemented, as noted below.
+Status: **implemented and development-tested**, 28 November 2026. The provider,
+native provider and host changes are on their respective default branches; a
+development build was verified on the test Pi. Distribution requires matching
+official native-provider and optimizer releases and updated plugin binary pins.
+Better Call Bliss's separate repeat-identity default alignment is implemented,
+as noted below.
 
-Implementation is in progress across the native provider, the shared guidance
-host, the optimizer, Lab and this plugin; it is not ready for release. Lab
-currently gives its native guidance session 500 ms. On a synthetic 200,000-track
+Lab currently gives its native guidance session 500 ms. On a synthetic 200,000-track
 in-memory catalogue, a local debug build took about 785 ms to aggregate the
 whole catalogue and 48 ms for the groups of 20 candidates, excluding process
 startup. The native prototype uses candidate-scoped aggregation, and its
@@ -23,8 +22,11 @@ actual library completed in approximately 331 ms using Lyrion history and
 other candidate distributions and concurrent load may take longer. A live
 Better Call Bliss read-only preview applied all four aggregate channels to
 its three additions. An isolated native mixer endpoint returned all four
-channels for 20 real candidate tracks in 390 ms; Lab's full DSTM workflow and
-its rendered logs still require live verification.
+channels for 20 real candidate tracks in 390 ms. On 28 November a muted live
+Lab DSTM run used all four aggregate channels with nonzero contributions after
+fixing string-valued policy influences; two selected tracks and the existing
+log layout were verified. Separate real-data native sessions took 135–196 ms
+for one 20-track sample; those timings do not establish a worst-case bound.
 The native prototype can group exact Bliss credits using read-only Bliss and
 host identity-snapshot databases, with Better Call Bliss passing its existing
 snapshot. The exact-credit implementation currently scans the catalogue: on

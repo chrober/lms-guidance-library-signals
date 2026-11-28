@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.9
+
+- Add optional album- and artist-level play-count and last-played guidance,
+  with configurable artist identity and grouped settings.
+- Bundle native Library Signals provider 0.3.4. Exact Bliss-credit artist
+  aggregation remains unavailable for time-limited real-time selection.
+
 ## 0.3.8
 
 - Clarify the provider description in English and German.
