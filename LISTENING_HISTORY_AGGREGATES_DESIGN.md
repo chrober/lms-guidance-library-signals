@@ -1,9 +1,10 @@
 # Artist and album listening-history guidance
 
-Status: **implemented and development-tested**, 28 November 2026. The provider,
+Status: **implemented, tested and released**, 28 November 2026. The provider,
 native provider and host changes are on their respective default branches; a
-development build was verified on the test Pi. Distribution requires matching
-official native-provider and optimizer releases and updated plugin binary pins.
+development build was verified on the test Pi. Library Signals 0.3.9 packages
+native provider 0.3.4; Better Call Bliss 0.22.19 packages optimizer 0.2.10, and
+Lab 0.11.3 includes the verified native policy serialization fix.
 Better Call Bliss's separate repeat-identity default alignment is implemented,
 as noted below.
 
@@ -38,7 +39,7 @@ subsequently measured 330 ms locally. These timings exclude process startup
 and hash verification, and are not Pi measurements. Consequently it is deliberately neutral
 for hosts with a real-time budget, including Lab, and warns instead of blocking
 or silently using another identity. Further performance work, broader Pi
-timing and live end-to-end verification remain open.
+timing and additional live end-to-end scenarios remain open.
 On the same Pi, a read-only exact-credit session for 20 sampled tracks took
 about 3.5 seconds, and computing the 59.5 MiB identity snapshot's hash took
 another 1.2 seconds. Exact-credit aggregation is therefore not suitable for

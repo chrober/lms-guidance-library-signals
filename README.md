@@ -36,14 +36,15 @@ These preferences can be useful for **Don't Stop the Music** sessions in Bliss M
 
 | Signal | What it tells the host | Possible preference |
 | --- | --- | --- |
-| **Play count** | How often a track has been played | Less-played or more-played tracks |
-| **Last played** | When a track was most recently played | Longer-unheard or recently played tracks |
+| **Play count** | Track plays, or the sum of plays across an album's or artist's tracks | Less-played or more-played music |
+| **Last played** | The track's last play, or the most recent known play of an album's or artist's tracks | Longer-unheard or recently played music |
 | **Library age** | When a track was added to the library | Newer or older additions |
 
 - Reads Lyrion's existing listening data without altering it.
 - Supports **[Alternative Play Count](https://github.com/AF-1/lms-alternativeplaycount)** as an optional source for play count and last-played information. Library age still comes from Lyrion itself.
 - Exposes provider defaults that compatible hosts can override, including per-job controls where supported.
 - Treats unknown or missing data neutrally rather than assuming a track has never been played.
+- Offers independent track, album and artist listening-history influences; album and artist counts are sums of track plays, not counts of complete listening sessions.
 - Works as a passive, separately installed guidance provider.
 
 [Alternative Play Count](https://github.com/AF-1/lms-alternativeplaycount)-specific skip history, last-skipped, and DPSV signals are **not** provided by this plugin.
@@ -100,10 +101,11 @@ You can repeat the experiment with play count or library age—for example, to f
 - If [Alternative Play Count](https://github.com/AF-1/lms-alternativeplaycount) is installed and enabled, you can choose its play-count and last-played history instead of Lyrion's native values. The plugin continues to use Lyrion's native library age.
 - If [Alternative Play Count](https://github.com/AF-1/lms-alternativeplaycount) is requested but unavailable, the provider reports a neutral fallback to Lyrion history. Missing APC records do not become zero play counts.
 - The provider offers **preferences**, not guarantees that a particular song will appear. Bliss eligibility and the host's rules still apply.
+- Exact Bliss-credit artist aggregation is unavailable in Lab's time-limited real-time selection; other available signals remain usable. See the [listening-history design](LISTENING_HISTORY_AGGREGATES_DESIGN.md) for identity and performance details.
 
 ## Technical details
 
-The separately installed native implementation is [`bliss-guidance-library-signals`](https://github.com/chrober/bliss-guidance-library-signals). It reads Lyrion's `persist.db` in read-only mode, uses the host's frozen eligible-candidate identities, and returns bounded signals through the shared [`bliss-playlist-guidance-spi`](https://github.com/chrober/bliss-playlist-guidance-spi). Provider conventions are described in [`lms-bliss-guidance-provider-kit`](https://github.com/chrober/lms-bliss-guidance-provider-kit).
+The separately installed native implementation is [`bliss-guidance-library-signals`](https://github.com/chrober/bliss-guidance-library-signals). It reads Lyrion's `persist.db` and, for aggregate signals, the Lyrion catalog in read-only mode. It uses the host's frozen eligible-candidate identities and returns bounded signals through the shared [`bliss-playlist-guidance-spi`](https://github.com/chrober/bliss-playlist-guidance-spi). Provider conventions are described in [`lms-bliss-guidance-provider-kit`](https://github.com/chrober/lms-bliss-guidance-provider-kit).
 
 ### Architecture
 
