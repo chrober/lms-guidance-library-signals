@@ -1,0 +1,17 @@
+use strict;
+use warnings;
+use Test::More;
+use File::Temp qw(tempdir);
+use File::Spec;
+require './LibrarySignals/ExactCreditArtifactLease.pm';
+my $dir = tempdir(CLEANUP => 1);
+my $path = File::Spec->catfile($dir, 'owned.sqlite');
+open my $fh, '>', $path or die $!; print {$fh} 'data'; close $fh;
+my $lease = Plugins::LibrarySignals::ExactCreditArtifactLease->new(bless({}, 'SourceGuard'));
+$lease->add($path);
+my $retained = $lease;
+undef $lease;
+ok(-e $path, 'an in-flight scoring lease retains its artifact');
+undef $retained;
+ok(!-e $path, 'the last lease release removes its owned artifact');
+done_testing();

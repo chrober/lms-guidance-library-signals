@@ -233,6 +233,20 @@ ok(!exists $config->{options}->{aggregate_identity_mode}, 'track-only configurat
         ['lms-persist-sqlite-v1', 'lms-catalogue-sqlite-v1',
          'lyrion-track-identities-sqlite-v1', 'bliss-analysis-sqlite-v1'],
         'exact-credit inputs are supplied as trusted read-only resources');
+    {
+        my $index_request;
+        local *Plugins::LibrarySignals::Provider::_index_cache_directory = sub { '/trusted/cache' };
+        local *Plugins::LibrarySignals::Provider::_request_exact_credit_index = sub { $index_request = $_[1]; return { state => 'pending' } };
+        my $warming = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
+            { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
+            { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1,
+              track_identity_snapshot => __FILE__, realtime_budget_ms => 500,
+              candidate_identity_artifact => { kind => 'eligible-candidate-identities-v1', path => 'identities.json', sha256 => ('a' x 64) } },
+        );
+        is_deeply($index_request->{live_sources}, { identities => __FILE__, bliss => __FILE__, catalogue => __FILE__ },
+            'a real-time exact-credit request starts provider-owned background preparation from trusted sources');
+        ok(!exists $warming->{options}{aggregate_identity_mode}, 'artist guidance remains neutral while the index warms');
+    }
     my $realtime = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
         { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
         { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1,
@@ -254,6 +268,56 @@ ok(!exists $config->{options}->{aggregate_identity_mode}, 'track-only configurat
         'album guidance stays available when exact-credit artist guidance exceeds the budget');
     is($realtime_album->{options}->{omit_artist_aggregates}, 1,
         'real-time fallback does not substitute a different artist identity');
+
+    my $bundle = { state => 'ready', artifact => {kind => 'exact-credit-index-v1', path => __FILE__, sha256 => 'd' x 64},
+        sources => { identities => {path => __FILE__, sha256 => 'c' x 64}, bliss => {path => __FILE__, sha256 => 'e' x 64},
+            catalogue => {path => __FILE__, sha256 => 'f' x 64} }, is_current => sub { 1 }, source_guard => bless({}, 'PinnedIndexSources') };
+    local *Plugins::LibrarySignals::Provider::_request_exact_credit_index = sub { return $bundle };
+    my $lease;
+    my $indexed = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
+        { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
+        { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1, exact_credit_index_request => {},
+          register_freshness_lease_v1 => sub { $lease = shift; return 1 },
+          track_identity_snapshot => __FILE__, track_identity_snapshot_sha256 => ('c' x 64),
+          candidate_identity_artifact => { kind => 'eligible-candidate-identities-v1', path => 'identities.json', sha256 => ('a' x 64) } },
+    );
+    is_deeply([map { $_->{kind} } @{$indexed->{artifacts}}],
+        ['eligible-candidate-identities-v1', 'lyrion-track-identities-v1', 'bliss-analysis-snapshot-v1', 'lms-catalogue-snapshot-v1', 'exact-credit-index-v1'],
+        'non-realtime exact-credit jobs pass the verified index and its bound snapshots');
+    is($indexed->{resources}[1]{path}, __FILE__, 'indexed jobs use the bound catalogue snapshot');
+    is($lease->{guard}, $bundle->{source_guard}, 'the host retains the source guard for the entire scoring session');
+    ok(ref($lease) eq 'HASH' && ref($lease->{is_current}) eq 'CODE' && $lease->{is_current}->(),
+        'the host receives the post-score freshness check');
+    my $no_lease = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
+        { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
+        { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1, exact_credit_index_request => {},
+          track_identity_snapshot => __FILE__, track_identity_snapshot_sha256 => ('c' x 64),
+          candidate_identity_artifact => { kind => 'eligible-candidate-identities-v1', path => 'identities.json', sha256 => ('a' x 64) } },
+    );
+    ok(!grep($_->{kind} eq 'exact-credit-index-v1', @{$no_lease->{artifacts}}),
+        'an indexed session is not exposed to a host unable to retain and recheck its lease');
+    my $realtime_lease;
+    my $fast = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
+        { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
+        { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1, exact_credit_index_request => {}, realtime_budget_ms => 500,
+          register_freshness_lease_v1 => sub { $realtime_lease = shift; return 1 },
+          candidate_identity_artifact => { kind => 'eligible-candidate-identities-v1', path => 'identities.json', sha256 => ('a' x 64) } },
+    );
+    is($fast->{options}{aggregate_identity_mode}, 'exact_bliss_credit', 'a verified ready index supports bounded real-time scoring');
+    ok(scalar(grep { $_->{kind} eq 'exact-credit-index-v1' } @{$fast->{artifacts}}), 'real-time scoring supplies the ready index');
+    ok($realtime_lease && $realtime_lease->{is_current}->(), 'real-time scoring retains a freshness lease');
+    is_deeply([map { $_->{kind} } @{$fast->{artifacts}}],
+        ['eligible-candidate-identities-v1','lms-catalogue-snapshot-v1','exact-credit-index-v1'],
+        'real-time index scoring hashes only the files used during scoring');
+    is_deeply($fast->{options}{exact_credit_index_source_hashes_v1}, { identities => 'c' x 64, bliss => 'e' x 64 },
+        'real-time scoring retains both source bindings inside the verified index');
+    my $fallback = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
+        { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
+        { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1, exact_credit_index_request => {}, realtime_budget_ms => 500,
+          disable_exact_credit_index_v1 => 1,
+          candidate_identity_artifact => { kind => 'eligible-candidate-identities-v1', path => 'identities.json', sha256 => ('a' x 64) } },
+    );
+    ok(!grep($_->{kind} eq 'exact-credit-index-v1', @{$fallback->{artifacts}}), 'timeout retry does not use the index');
 }
 
 {

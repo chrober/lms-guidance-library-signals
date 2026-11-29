@@ -77,4 +77,11 @@ is($descriptor->{provider_id}, 'library-signals',
         'plugin removes its class invocant before forwarding provider log events');
 }
 
+{
+    no warnings 'redefine';
+    my $called = 0;
+    local *Plugins::LibrarySignals::Provider::shutdown_exact_credit_index = sub { $called++ };
+    Plugins::LibrarySignals::Plugin->shutdownPlugin;
+    is($called, 1, 'plugin shutdown stops the provider index manager');
+}
 done_testing;

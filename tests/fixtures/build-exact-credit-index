@@ -1,0 +1,9 @@
+use strict;
+use warnings;
+use JSON::PP qw(encode_json);
+sleep 5 if ($ARGV[0] || '') =~ /slow/;
+my $output = $ARGV[6] or die 'missing output';
+open my $file, '>', $output or die $!;
+print {$file} 'synthetic index';
+close $file;
+print encode_json({schema_version => 1, sha256 => 'd' x 64});

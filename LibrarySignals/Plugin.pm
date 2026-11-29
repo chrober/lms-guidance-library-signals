@@ -8,6 +8,10 @@ use Plugins::LibrarySignals::Provider;
 
 sub getDisplayName { return 'PLUGIN_LIBRARYSIGNALS_NAME'; }
 
+sub shutdownPlugin {
+    Plugins::LibrarySignals::Provider::shutdown_exact_credit_index();
+}
+
 sub initPlugin {
     my $class = shift;
     Plugins::LibrarySignals::Provider::init_preferences();

@@ -8,6 +8,41 @@ Lab 0.11.3 includes the verified native policy serialization fix.
 Better Call Bliss's separate repeat-identity default alignment is implemented,
 as noted below.
 
+### Exact-credit performance work in progress
+
+An unreleased development build prepares a compact, hash-bound exact-credit
+index in the background and watches the source databases for changes. Lab
+uses a ready index within its existing 500 ms native deadline; while it is
+unavailable, artist guidance remains neutral. A failed indexed request is
+retried without the index so independent signals can still be used.
+
+On the test Pi, an isolated 20-candidate APC session against real library
+data took 453 ms including native startup and matched the non-indexed result.
+The running mixer also returned 20 artist play-count signals under its 500 ms
+provider deadline; the complete HTTP round-trip took 646 ms. A further Pi test
+used the installed Lab adapter and provider configuration with the real mixer
+and confirmed nonzero artist play-count contributions to Lab's selection
+weights. It also verified that snapshots remain available while leased and
+are removed when the last lease ends. The test supplied the ready index and provider discovery itself; it
+did not inspect a live DSTM selection. These are samples, not worst-case
+guarantees. A muted live Lab run confirmed background index creation and
+continued queue additions. Explicit per-selection verification in Lab's live
+log was subsequently verified as described below. These changes are not yet
+released.
+
+Two further isolated real-library APC checks on 29 November 2026 each returned
+20 artist signals through the running mixer and nonzero Lab adapter
+contributions, matching the non-indexed reference. Native startup through
+scoring took 527–529 ms; the full mixer HTTP round-trip took 698–699 ms. The
+500 ms limit applies to the provider session, not the complete HTTP request.
+These measurements are not a worst-case or server-responsiveness guarantee;
+the isolated test supplied the ready index rather than observing a live DSTM
+selection. A separate live Lab DSTM selection with exact-credit mode and a
+ready index logged nonzero artist play-count and last-played contributions for
+both selected tracks. In this real-time path artist aggregates are omitted when
+the index is unavailable; the selection therefore confirms indexed guidance was
+used. This single live sample is not a worst-case performance guarantee.
+
 Lab currently gives its native guidance session 500 ms. On a synthetic 200,000-track
 in-memory catalogue, a local debug build took about 785 ms to aggregate the
 whole catalogue and 48 ms for the groups of 20 candidates, excluding process

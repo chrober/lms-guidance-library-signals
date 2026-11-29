@@ -43,11 +43,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install process dependency
+        run: sudo apt-get update && sudo apt-get install -y libproc-background-perl libdbi-perl libdbd-sqlite3-perl
       - name: Run provider contract tests
         run: |
           perl tests/provider_descriptor.t
           perl tests/settings_contract.t
           perl tests/plugin_contract.t
+          perl tests/exact_credit_worker.t
+          perl tests/exact_credit_worker_process.t
+          perl tests/exact_credit_index_manager.t
+          perl tests/exact_credit_source_guard.t
+          perl tests/exact_credit_artifact_lease.t
+          perl tests/exact_credit_source_guard_sqlite.t
           perl tests/installed_layout.t
       - name: Test native source verification
         run: python tests/test_verify_native_source.py

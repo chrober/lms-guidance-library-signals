@@ -10,6 +10,34 @@ use Slim::Utils::Prefs;
 
 my $prefs = Slim::Utils::Prefs::preferences('plugin.guidancelibrarysignals');
 my $log;
+my $exact_credit_index_manager;
+
+sub _request_exact_credit_index {
+    my ($program, $request) = @_;
+    return unless ref($request) eq 'HASH';
+    require Plugins::LibrarySignals::ExactCreditIndexManager;
+    $exact_credit_index_manager ||= Plugins::LibrarySignals::ExactCreditIndexManager->new(
+        on_failure => sub { _log_warning('Library Signals: exact-credit index preparation failed: ' . $_[0]) },
+    );
+    return ref($request->{live_sources}) eq 'HASH'
+        ? $exact_credit_index_manager->request_live_observed(%$request, program => $program)
+        : $exact_credit_index_manager->request(%$request, program => $program);
+}
+
+sub shutdown_exact_credit_index {
+    $exact_credit_index_manager->shutdown if $exact_credit_index_manager;
+    undef $exact_credit_index_manager;
+    return;
+}
+
+sub _index_cache_directory {
+    require Slim::Utils::OSDetect;
+    require File::Path;
+    my $root = Slim::Utils::OSDetect::dirsFor('cache') || return;
+    my $directory = catfile($root, 'LibrarySignals', 'exact-credit');
+    File::Path::make_path($directory) unless -d $directory;
+    return -d $directory ? $directory : undef;
+}
 
 my %FACTORY_DEFAULTS = (
     playcount_influence => 0,
@@ -242,14 +270,56 @@ sub guidance_provider_native_spi_config_v1 {
         || $effective->{artist_last_played_influence};
     my $artist_mode = $artist_aggregate_enabled
         ? _resolve_artist_identity($effective->{artist_identity_mode}) : 'shared_artist';
+    my $index_bundle;
+    my $index_request = $trusted_job_context->{exact_credit_index_request};
+    if (!$trusted_job_context->{disable_exact_credit_index_v1} && !ref($index_request) && $artist_aggregate_enabled && defined($artist_mode)
+        && $artist_mode eq 'exact_bliss_credit' && $trusted_job_context->{realtime_budget_ms}
+        && $trusted_job_context->{bounded_signal_families_v1}) {
+        my $identity = $trusted_job_context->{track_identity_snapshot} || '';
+        my $bliss = _bliss_analysis_db();
+        my $catalogue = _catalogue_db();
+        if ($identity && -r $identity && $bliss && -r $bliss && $catalogue && -r $catalogue) {
+            my $directory = eval { _index_cache_directory() };
+            $index_request = { directory => $directory, live_sources => {
+                identities => $identity, bliss => $bliss, catalogue => $catalogue,
+            } } if $directory;
+        }
+    }
+    if (!$trusted_job_context->{disable_exact_credit_index_v1} && $artist_aggregate_enabled && defined($artist_mode) && $artist_mode eq 'exact_bliss_credit'
+        && ref($index_request) eq 'HASH') {
+        my $result = eval { _request_exact_credit_index($status->{program}, $index_request) };
+        if (ref($result) eq 'HASH' && ($result->{state} || '') eq 'ready'
+            && ref($result->{source_guard}) && ref($result->{is_current}) eq 'CODE'
+            && eval { $result->{is_current}->() }
+            && ref($result->{artifact}) eq 'HASH' && ref($result->{sources}) eq 'HASH') {
+            my $valid = 1;
+            for my $item ($result->{artifact}, map { $result->{sources}{$_} } qw(identities bliss catalogue)) {
+                $valid = 0 unless ref($item) eq 'HASH' && $item->{path} && -r $item->{path}
+                    && ($item->{sha256} || '') =~ /\A[0-9a-f]{64}\z/;
+            }
+            $index_bundle = $result if $valid;
+        }
+    }
     my $identity_snapshot = $trusted_job_context->{track_identity_snapshot} || '';
     my $identity_sha256 = $trusted_job_context->{track_identity_snapshot_sha256} || '';
     my $bliss_database = defined($artist_mode) && $artist_mode eq 'exact_bliss_credit'
         ? _bliss_analysis_db() : '';
+    # An index may be used only while the host retains and validates its lease.
+    if ($index_bundle
+        && ref($trusted_job_context->{register_freshness_lease_v1}) eq 'CODE'
+        && eval { $trusted_job_context->{register_freshness_lease_v1}->({
+            guard => $index_bundle->{source_guard}, is_current => $index_bundle->{is_current},
+        }) }) {
+        $identity_snapshot = $index_bundle->{sources}{identities}{path};
+        $identity_sha256 = $index_bundle->{sources}{identities}{sha256};
+        $bliss_database = $index_bundle->{sources}{bliss}{path};
+    } else {
+        undef $index_bundle;
+    }
     my $artist_mode_unavailable = $artist_aggregate_enabled && (
         !defined($artist_mode) || ($artist_mode eq 'exact_bliss_credit'
             && (!$identity_snapshot || !-r $identity_snapshot || $identity_sha256 !~ /^[0-9a-f]{64}$/i || !$bliss_database || !-r $bliss_database
-                || ($trusted_job_context->{realtime_budget_ms} || 0) > 0))
+                || (($trusted_job_context->{realtime_budget_ms} || 0) > 0 && !$index_bundle)))
     );
     if ($artist_mode_unavailable) {
         my $reason = defined($artist_mode) && $artist_mode eq 'exact_bliss_credit' && ($trusted_job_context->{realtime_budget_ms} || 0) > 0
@@ -265,10 +335,13 @@ sub guidance_provider_native_spi_config_v1 {
         $aggregate_enabled = 0;
     }
     my $catalogue = $aggregate_enabled ? _catalogue_db() : '';
+    $catalogue = $index_bundle->{sources}{catalogue}{path} if $index_bundle && $aggregate_enabled;
     if ($aggregate_enabled && (!$catalogue || !-r $catalogue)) {
         _log_warning('Library Signals: the Lyrion catalogue is unavailable; aggregate guidance is disabled for this request');
         $aggregate_enabled = 0;
     }
+    my $lean_index = $aggregate_enabled && $artist_aggregate_enabled && $index_bundle
+        && ($trusted_job_context->{realtime_budget_ms} || 0) > 0;
     return {
         id => 'library-signals-guidance',
         program => $status->{program},
@@ -281,20 +354,31 @@ sub guidance_provider_native_spi_config_v1 {
             diagnostic_level => _diagnostic_level(),
             ($aggregate_enabled ? (aggregate_identity_mode => $artist_aggregate_enabled ? $artist_mode : 'shared_artist') : ()),
             ($aggregate_enabled && $artist_mode_unavailable ? (omit_artist_aggregates => 1) : ()),
+            ($lean_index ? (exact_credit_index_source_hashes_v1 => {
+                identities => $index_bundle->{sources}{identities}{sha256},
+                bliss => $index_bundle->{sources}{bliss}{sha256},
+            }) : ()),
         },
         artifacts => [{
             kind => 'eligible-candidate-identities-v1',
             path => $artifact->{path},
             sha256 => $artifact->{sha256},
-        }, ($aggregate_enabled && $artist_aggregate_enabled && $artist_mode eq 'exact_bliss_credit' ? ({
+        }, ($lean_index ? (
+            { kind => 'lms-catalogue-snapshot-v1', %{$index_bundle->{sources}{catalogue}} },
+            { kind => 'exact-credit-index-v1', %{$index_bundle->{artifact}} },
+        ) : $aggregate_enabled && $artist_aggregate_enabled && $artist_mode eq 'exact_bliss_credit' ? ({
             kind => 'lyrion-track-identities-v1', path => $identity_snapshot, sha256 => lc($identity_sha256),
-        }) : ())],
+        }, ($index_bundle ? (
+            { kind => 'bliss-analysis-snapshot-v1', %{$index_bundle->{sources}{bliss}} },
+            { kind => 'lms-catalogue-snapshot-v1', %{$index_bundle->{sources}{catalogue}} },
+            { kind => 'exact-credit-index-v1', %{$index_bundle->{artifact}} },
+        ) : ())) : ())],
         resources => [{
             kind => 'lms-persist-sqlite-v1',
             path => $status->{persist_db},
             access => 'read_only',
         }, ($aggregate_enabled ? ({ kind => 'lms-catalogue-sqlite-v1', path => $catalogue, access => 'read_only' }) : ()),
-        ($aggregate_enabled && $artist_aggregate_enabled && $artist_mode eq 'exact_bliss_credit' ? (
+        ($aggregate_enabled && $artist_aggregate_enabled && $artist_mode eq 'exact_bliss_credit' && !$lean_index ? (
             { kind => 'lyrion-track-identities-sqlite-v1', path => $identity_snapshot, access => 'read_only' },
             { kind => 'bliss-analysis-sqlite-v1', path => $bliss_database, access => 'read_only' },
         ) : ())],
