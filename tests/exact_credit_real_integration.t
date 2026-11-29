@@ -114,8 +114,19 @@ my $started = time();
 my ($input, $output); my $error = gensym;
 my $pid = open3($input, $output, $error, $ENV{BLISS_EXACT_CREDIT_NATIVE});
 $input->autoflush(1);
-my $exchange = sub { my ($request) = @_; print {$input} encode_json($request), "\n"; my $line = <$output>; return decode_json($line) };
+my $decode_seconds = 0;
+my $exchange = sub {
+    my ($request) = @_;
+    print {$input} encode_json($request), "\n";
+    my $line = <$output>;
+    my $decode_started = time();
+    my $response = decode_json($line);
+    $decode_seconds = time() - $decode_started;
+    return $response;
+};
+my $describe_started = time();
 is($exchange->({type=>'describe',spi_version=>2})->{type}, 'manifest', 'native process describes the SPI');
+my $described_at = time();
 my $options = {aggregate_identity_mode=>'exact_bliss_credit',as_of_unix_seconds=>1000,
     listening_history_source => $ENV{BLISS_TEST_APC} ? 'alternative_play_count' : 'lyrion'};
 my $indexed_options = { %$options, exact_credit_index_source_hashes_v1 => {
@@ -123,9 +134,25 @@ my $indexed_options = { %$options, exact_credit_index_source_hashes_v1 => {
 my $prepared = $exchange->({type=>'prepare',spi_version=>2,job_id=>'integration',options=>$indexed_options,
     artifacts=>[$artifacts[0],$artifacts[3],$artifacts[4]], resources=>[$resources[0],$resources[1]], anchors=>[]});
 is($prepared->{type}, 'prepared', 'native process verifies and prepares the index') or diag(encode_json($prepared));
+my $prepared_at = time();
 my $scored = $exchange->({type=>'score',spi_version=>2,request_id=>'integration',context=>{scope=>'global',left_anchor_id=>undef,right_anchor_id=>undef,context_track_ids=>[]},candidates=>[map {{candidate_id=>$_,lms_urlmd5=>$_}} @urls]});
+my $score_decode_seconds = $decode_seconds;
 is($scored->{type}, 'scores', 'native process scores the candidate pool') or diag(encode_json($scored));
-diag(sprintf('65k tracks, 20 candidates: process startup + describe + prepare + score %.3f seconds', time() - $started));
+my $scored_at = time();
+diag(sprintf('65k tracks, 20 candidates: process startup + describe + prepare + score %.3f seconds', $scored_at - $started));
+diag(sprintf('stage timings: spawn %.3f s, describe %.3f s, prepare %.3f s, score %.3f s',
+    $describe_started - $started, $described_at - $describe_started,
+    $prepared_at - $described_at, $scored_at - $prepared_at));
+diag(sprintf('provider timings: prepare %s ms, score %s ms; score query batches %s, cache hits %s',
+    $prepared->{diagnostics}{details}{elapsed_ms} // 'unknown',
+    $scored->{diagnostics}{details}{elapsed_ms} // 'unknown',
+    $scored->{diagnostics}{details}{query_batches} // 'unknown',
+    $scored->{diagnostics}{details}{cache_hits} // 'unknown'));
+my $stages = $prepared->{diagnostics}{details}{prepare_stage_ms} || {};
+diag(sprintf('provider preparation: artifact verification %s ms, history aggregation %s ms, candidate lookup %s ms',
+    $stages->{artifact_verification} // 'unknown', $stages->{history_aggregation} // 'unknown',
+    $stages->{candidate_lookup} // 'unknown'));
+diag(sprintf('test harness score response JSON decode %.3f s', $score_decode_seconds));
 ok($state->{is_current}->(), 'source generation remains current after scoring');
 if ($ENV{BLISS_TEST_MIXER_URL}) {
     require HTTP::Tiny;
@@ -139,13 +166,24 @@ if ($ENV{BLISS_TEST_MIXER_URL}) {
     my $started_host = time();
     my $reply = HTTP::Tiny->new(timeout=>5)->post($ENV{BLISS_TEST_MIXER_URL},
         {headers=>{'content-type'=>'application/json'},content=>encode_json($payload)});
+    my $response_at = time();
     my $result = eval { decode_json($reply->{content}) };
+    my $decoded_at = time();
+    if ($ENV{BLISS_PROFILE_JSON_XS}) {
+        require JSON::XS;
+        my $xs_started = time();
+        my $xs_result = JSON::XS::decode_json($reply->{content});
+        my $xs_elapsed = time() - $xs_started;
+        is_deeply($xs_result, $result, 'test and Lab JSON decoders agree on the mixer response');
+        diag(sprintf('Lab JSON::XS response decode %.3f seconds', $xs_elapsed));
+    }
     ok($reply->{success} && ref($result) eq 'HASH' && $result->{valid}, 'running mixer completes indexed guidance within its 500 ms deadline')
         or diag('mixer response: ' . ($reply->{status} || '') . ' ' . ($reply->{content} || ''));
     my @artist = ref($result) eq 'HASH' && ref($result->{signals}) eq 'ARRAY'
         ? grep { ($_->{channel} || '') eq 'artist_playcount' } @{$result->{signals}} : ();
     ok(@artist > 0, 'running mixer returns exact-credit artist play-count guidance');
-    diag(sprintf('mixer request elapsed %.3f seconds; artist signals %d', time() - $started_host, scalar @artist));
+    diag(sprintf('mixer HTTP request %.3f seconds, test response decode %.3f seconds; artist signals %d',
+        $response_at - $started_host, $decoded_at - $response_at, scalar @artist));
     if ($ENV{BLISS_TEST_LAB_ADAPTER}) {
         require $ENV{BLISS_TEST_LAB_ADAPTER};
         require $ENV{BLISS_TEST_PROVIDER_PERL};

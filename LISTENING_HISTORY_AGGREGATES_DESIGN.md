@@ -19,7 +19,7 @@ retried without the index so independent signals can still be used.
 On the test Pi, an isolated 20-candidate APC session against real library
 data took 453 ms including native startup and matched the non-indexed result.
 The running mixer also returned 20 artist play-count signals under its 500 ms
-provider deadline; the complete HTTP round-trip took 646 ms. A further Pi test
+provider deadline; the test measured 646 ms including response decoding. A further Pi test
 used the installed Lab adapter and provider configuration with the real mixer
 and confirmed nonzero artist play-count contributions to Lab's selection
 weights. It also verified that snapshots remain available while leased and
@@ -33,8 +33,9 @@ released.
 Two further isolated real-library APC checks on 29 November 2026 each returned
 20 artist signals through the running mixer and nonzero Lab adapter
 contributions, matching the non-indexed reference. Native startup through
-scoring took 527–529 ms; the full mixer HTTP round-trip took 698–699 ms. The
-500 ms limit applies to the provider session, not the complete HTTP request.
+scoring took 527–529 ms including test-harness JSON decoding; the mixer test
+took 698–699 ms including that decoding. The 500 ms limit applies to the
+provider session, not the complete test.
 These measurements are not a worst-case or server-responsiveness guarantee;
 the isolated test supplied the ready index rather than observing a live DSTM
 selection. A separate live Lab DSTM selection with exact-credit mode and a
@@ -42,6 +43,24 @@ ready index logged nonzero artist play-count and last-played contributions for
 both selected tracks. In this real-time path artist aggregates are omitted when
 the index is unavailable; the selection therefore confirms indexed guidance was
 used. This single live sample is not a worst-case performance guarantee.
+
+A subsequent stage-timed sample showed the earlier HTTP measurement was
+mislabelled: HTTP completed in 270 ms, followed by 426 ms in the test's
+`JSON::PP` response decoding. The provider itself reported 251 ms in prepare
+and less than 1 ms in score; its score response took another 252 ms to decode
+in the test. Lab's `JSON::XS` decoded the same mixer response in 3 ms in an
+isolated comparison, with identical decoded data. These samples do not measure
+Lab's complete end-to-end responsiveness or worst-case load. A small-pool cache
+eliminated a repeat SQLite lookup but did not yield a measurable overall
+improvement in this sample.
+
+An instrumented ARM build measured two further real-library samples: the
+provider's approximately 250–251 ms preparation comprised 172–173 ms artifact
+verification, 74 ms history aggregation, and 1 ms candidate lookup. Scoring
+reported less than 1 ms; the isolated mixer HTTP request took 268–270 ms.
+These are warm-cache samples for one 20-track pool, not a worst-case bound.
+Verification still checks the integrity and binding of the catalogue and index;
+any reuse optimization must preserve those guarantees and freshness checks.
 
 Lab currently gives its native guidance session 500 ms. On a synthetic 200,000-track
 in-memory catalogue, a local debug build took about 785 ms to aggregate the
