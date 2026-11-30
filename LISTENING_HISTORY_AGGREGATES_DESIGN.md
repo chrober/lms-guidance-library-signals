@@ -8,9 +8,9 @@ Lab 0.11.3 includes the verified native policy serialization fix.
 Better Call Bliss's separate repeat-identity default alignment is implemented,
 as noted below.
 
-### Exact-credit performance work in progress
+### Exact-credit performance
 
-An unreleased development build prepares a compact, hash-bound exact-credit
+Library Signals 0.3.10 with native provider 0.3.5 prepares a compact, hash-bound exact-credit
 index in the background and watches the source databases for changes. Lab
 uses a ready index within its existing 500 ms native deadline; while it is
 unavailable, artist guidance remains neutral. A failed indexed request is
@@ -27,8 +27,7 @@ are removed when the last lease ends. The test supplied the ready index and prov
 did not inspect a live DSTM selection. These are samples, not worst-case
 guarantees. A muted live Lab run confirmed background index creation and
 continued queue additions. Explicit per-selection verification in Lab's live
-log was subsequently verified as described below. These changes are not yet
-released.
+log was subsequently verified as described below.
 
 Two further isolated real-library APC checks on 29 November 2026 each returned
 20 artist signals through the running mixer and nonzero Lab adapter

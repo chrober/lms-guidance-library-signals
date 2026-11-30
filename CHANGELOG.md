@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.10
+
+- Prepare exact Bliss-credit listening-history indexes asynchronously for
+  compatible hosts and expose preparation timings.
+- Bundle native Library Signals provider 0.3.5 with indexed exact-credit
+  aggregation and improved small-pool reuse.
+
 ## 0.3.9
 
 - Add optional album- and artist-level play-count and last-played guidance,
