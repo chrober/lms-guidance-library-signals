@@ -1,11 +1,16 @@
 # Changelog
 
+## 0.3.11
+
+- Correct release packaging to use the declared native provider 0.3.5 and
+  validate that the release tag matches the pinned source commit.
+
 ## 0.3.10
 
 - Prepare exact Bliss-credit listening-history indexes asynchronously for
   compatible hosts and expose preparation timings.
-- Bundle native Library Signals provider 0.3.5 with indexed exact-credit
-  aggregation and improved small-pool reuse.
+- Known packaging issue: this release contains native provider 0.3.4 rather
+  than the intended 0.3.5. Install 0.3.11 instead.
 
 ## 0.3.9
 

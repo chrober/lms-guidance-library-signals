@@ -8,7 +8,7 @@ on:
         required: false
         default: ""
       native_release:
-        description: "bliss-guidance-library-signals release tag. Empty uses v0.3.4."
+        description: "Native release tag; must match LibrarySignals/Bin/SOURCE.md."
         required: false
         default: ""
       prerelease:
@@ -59,6 +59,8 @@ jobs:
           perl tests/installed_layout.t
       - name: Test native source verification
         run: python tests/test_verify_native_source.py
+      - name: Test native release pin
+        run: python tests/test_native_release_pin.py
       - name: Verify no native executable is committed
         run: |
           set -euo pipefail
@@ -94,13 +96,15 @@ jobs:
           fi
           install_version="$(python -c 'import xml.etree.ElementTree as ET; print(ET.parse("LibrarySignals/install.xml").getroot().findtext("version"))')"
           test "$version" = "$install_version"
-          native_release="${NATIVE_RELEASE_INPUT:-v0.3.4}"
+          pins="$(python scripts/native_release_pin.py LibrarySignals/Bin/SOURCE.md "$NATIVE_RELEASE_INPUT")"
+          read -r native_release native_commit <<< "$pins"
           tag="$version"
           base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag"
           {
             echo "version=$version"
             echo "tag=$tag"
             echo "native_release=$native_release"
+            echo "native_commit=$native_commit"
             echo "linux_url=$base_url/lms-guidance-library-signals-linux-$version.zip"
             echo "mac_url=$base_url/lms-guidance-library-signals-mac-$version.zip"
             echo "windows_url=$base_url/lms-guidance-library-signals-windows-$version.zip"
@@ -109,6 +113,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE_RELEASE: ${{ steps.meta.outputs.native_release }}
+          NATIVE_COMMIT: ${{ steps.meta.outputs.native_commit }}
         run: |
           set -euo pipefail
           mkdir native-assets
@@ -117,6 +122,7 @@ jobs:
           (cd native-assets && sha256sum -c bliss-guidance-library-signals-third-party-licenses.zip.sha256)
           git check-ref-format "refs/tags/$NATIVE_RELEASE"
           commit="$(git ls-remote "https://github.com/$NATIVE_REPO.git" "refs/tags/$NATIVE_RELEASE" "refs/tags/$NATIVE_RELEASE^{}" | tail -n 1 | cut -f 1)"
+          test "$commit" = "$NATIVE_COMMIT" || { echo 'Native tag does not match the declared source commit' >&2; exit 1; }
           python scripts/verify_native_source.py native-assets/bliss-guidance-library-signals-source.tar.gz "$commit"
       - name: Build platform plugin archives
         id: package

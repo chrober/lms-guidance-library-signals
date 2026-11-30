@@ -10,7 +10,7 @@ as noted below.
 
 ### Exact-credit performance
 
-Library Signals 0.3.10 with native provider 0.3.5 prepares a compact, hash-bound exact-credit
+Library Signals 0.3.11 with native provider 0.3.5 prepares a compact, hash-bound exact-credit
 index in the background and watches the source databases for changes. Lab
 uses a ready index within its existing 500 ms native deadline; while it is
 unavailable, artist guidance remains neutral. A failed indexed request is
