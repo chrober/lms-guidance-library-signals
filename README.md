@@ -58,6 +58,7 @@ These preferences can be useful for **Don't Stop the Music** sessions in Bliss M
 | [Bliss Mixer Lab](https://github.com/chrober/lms-blissmixer-lab) | Experimental **Bliss (Lab)** Don't Stop the Music mixes that can use Library Signals guidance | One of the two compatible hosts |
 | **Library Signals** | Additional play-count, last-played, and library-age guidance for already Bliss-eligible tracks | This plugin |
 | [Last.fm Guidance](https://github.com/chrober/lms-guidance-lastfm) | Separate optional similar-track and similar-artist guidance | No |
+| [ListenBrainz Guidance](https://github.com/chrober/lms-guidance-listenbrainz) | Separate optional similar-recording and similar-artist guidance | No |
 
 Install **Better Call Bliss**, **Bliss Mixer Lab**, or both, and enable Library Signals on the **settings page of each host** where you want to use it. Installing Library Signals alone does not change your mixes or player queue. The host is responsible for music selection and output, and the supported guidance controls may differ between hosts.
 
