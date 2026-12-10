@@ -107,7 +107,7 @@ my @artifacts = ({kind=>'eligible-candidate-identities-v1',path=>$candidate_path
     {kind=>'lyrion-track-identities-v1', %{$state->{sources}{identities}}},
     {kind=>'bliss-analysis-snapshot-v1', %{$state->{sources}{bliss}}},
     {kind=>'lms-catalogue-snapshot-v1', %{$state->{sources}{catalogue}}}, $state->{artifact});
-my @resources = map { {kind=>$_->[0],path=>$_->[1],access=>'read_only'} } (
+my @resources = map { {kind=>$_->[0],path=>$_->[1],access=>'read_only',consistency=>{kind=>'live'}} } (
     ['lms-persist-sqlite-v1',$paths{persist}], ['lms-catalogue-sqlite-v1',$state->{sources}{catalogue}{path}],
     ['lyrion-track-identities-sqlite-v1',$state->{sources}{identities}{path}], ['bliss-analysis-sqlite-v1',$state->{sources}{bliss}{path}]);
 my $started = time();
@@ -115,9 +115,21 @@ my ($input, $output); my $error = gensym;
 my $pid = open3($input, $output, $error, $ENV{BLISS_EXACT_CREDIT_NATIVE});
 $input->autoflush(1);
 my $decode_seconds = 0;
+sub v3_request {
+    my ($request) = @_;
+    $request->{spi_version} = 3;
+    if ($request->{type} eq 'describe') {
+        @$request{qw(protocol supported_scopes supported_host_policies preparation_capabilities aggregation_capabilities)} = (
+            'bliss-guidance-jsonl-v3', ['global'], ['bounded_influence'], [], ['bounded_signal_families_v1']);
+    } elsif ($request->{type} eq 'prepare') {
+        $request->{selected_channels} = [map { +{channel=>$_,policy=>'bounded_influence',weight=>0.5} }
+            qw(playcount last_played library_age album_playcount album_last_played artist_playcount artist_last_played)];
+    }
+    return $request;
+}
 my $exchange = sub {
     my ($request) = @_;
-    print {$input} encode_json($request), "\n";
+    print {$input} encode_json(v3_request($request)), "\n";
     my $line = <$output>;
     my $decode_started = time();
     my $response = decode_json($line);
@@ -125,17 +137,17 @@ my $exchange = sub {
     return $response;
 };
 my $describe_started = time();
-is($exchange->({type=>'describe',spi_version=>2})->{type}, 'manifest', 'native process describes the SPI');
+is($exchange->({type=>'describe',spi_version=>3})->{type}, 'manifest', 'native process describes the SPI');
 my $described_at = time();
 my $options = {aggregate_identity_mode=>'exact_bliss_credit',as_of_unix_seconds=>1000,
     listening_history_source => $ENV{BLISS_TEST_APC} ? 'alternative_play_count' : 'lyrion'};
 my $indexed_options = { %$options, exact_credit_index_source_hashes_v1 => {
     identities => $state->{sources}{identities}{sha256}, bliss => $state->{sources}{bliss}{sha256} } };
-my $prepared = $exchange->({type=>'prepare',spi_version=>2,job_id=>'integration',options=>$indexed_options,
+my $prepared = $exchange->({type=>'prepare',spi_version=>3,job_id=>'integration',options=>$indexed_options,
     artifacts=>[$artifacts[0],$artifacts[3],$artifacts[4]], resources=>[$resources[0],$resources[1]], anchors=>[]});
 is($prepared->{type}, 'prepared', 'native process verifies and prepares the index') or diag(encode_json($prepared));
 my $prepared_at = time();
-my $scored = $exchange->({type=>'score',spi_version=>2,request_id=>'integration',context=>{scope=>'global',left_anchor_id=>undef,right_anchor_id=>undef,context_track_ids=>[]},candidates=>[map {{candidate_id=>$_,lms_urlmd5=>$_}} @urls]});
+my $scored = $exchange->({type=>'score',spi_version=>3,request_id=>'integration',context=>{scope=>'global',left_anchor_id=>undef,right_anchor_id=>undef,context_track_ids=>[]},candidates=>[map {{candidate_id=>$_,lms_urlmd5=>$_}} @urls]});
 my $score_decode_seconds = $decode_seconds;
 is($scored->{type}, 'scores', 'native process scores the candidate pool') or diag(encode_json($scored));
 my $scored_at = time();
@@ -219,18 +231,18 @@ if ($ENV{BLISS_TEST_MIXER_URL}) {
         diag('Lab profile artist contributions: ' . scalar(@contributions));
     }
 }
-$exchange->({type=>'close',spi_version=>2});
+$exchange->({type=>'close',spi_version=>3});
 close $input; close $output; close $error; waitpid($pid, 0);
 my ($baseline_in, $baseline_out); my $baseline_err = gensym;
 my $baseline_pid = open3($baseline_in, $baseline_out, $baseline_err, $ENV{BLISS_EXACT_CREDIT_NATIVE});
 $baseline_in->autoflush(1);
-my $baseline_exchange = sub { my ($request) = @_; print {$baseline_in} encode_json($request), "\n"; my $line = <$baseline_out>; return decode_json($line) };
-$baseline_exchange->({type=>'describe',spi_version=>2});
-my $baseline_prepared = $baseline_exchange->({type=>'prepare',spi_version=>2,job_id=>'baseline',options=>$options,artifacts=>[$artifacts[0],$artifacts[1]],resources=>\@resources,anchors=>[]});
+my $baseline_exchange = sub { my ($request) = @_; print {$baseline_in} encode_json(v3_request($request)), "\n"; my $line = <$baseline_out>; return decode_json($line) };
+$baseline_exchange->({type=>'describe',spi_version=>3});
+my $baseline_prepared = $baseline_exchange->({type=>'prepare',spi_version=>3,job_id=>'baseline',options=>$options,artifacts=>[$artifacts[0],$artifacts[1]],resources=>\@resources,anchors=>[]});
 is($baseline_prepared->{type}, 'prepared', 'non-indexed reference prepares from the same frozen inputs') or diag(encode_json($baseline_prepared));
-my $baseline_scores = $baseline_exchange->({type=>'score',spi_version=>2,request_id=>'baseline',context=>{scope=>'global',left_anchor_id=>undef,right_anchor_id=>undef,context_track_ids=>[]},candidates=>[map {{candidate_id=>$_,lms_urlmd5=>$_}} @urls]});
+my $baseline_scores = $baseline_exchange->({type=>'score',spi_version=>3,request_id=>'baseline',context=>{scope=>'global',left_anchor_id=>undef,right_anchor_id=>undef,context_track_ids=>[]},candidates=>[map {{candidate_id=>$_,lms_urlmd5=>$_}} @urls]});
 is_deeply($scored->{signals}, $baseline_scores->{signals}, 'indexed candidate signals match the non-indexed reference');
-$baseline_exchange->({type=>'close',spi_version=>2});
+$baseline_exchange->({type=>'close',spi_version=>3});
 close $baseline_in; close $baseline_out; close $baseline_err; waitpid($baseline_pid, 0);
 if (!$real) {
     my $writer = DBI->connect('dbi:SQLite:dbname=' . $paths{bliss}, '', '', { RaiseError => 1, PrintError => 0 });

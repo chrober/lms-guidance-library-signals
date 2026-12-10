@@ -71,6 +71,8 @@ is($descriptor->{display_name}, 'Bliss Guidance: Library Signals',
     'publishes the Bliss Guidance family name for host discovery');
 is($descriptor->{native_spi}{provider_id}, 'library-signals-guidance',
     'maps to native provider ID');
+is($descriptor->{native_spi}{spi_version}, 3, 'advertises the native v3 protocol');
+is($descriptor->{native_spi}{protocol}, 'bliss-guidance-jsonl-v3', 'advertises the host-neutral v3 wire protocol');
 is_deeply(
     $descriptor->{native_spi}{channels},
     {
@@ -153,7 +155,7 @@ my $config;
     };
     $Slim::Utils::Prefs::PREFS->{values}->{use_alternative_play_count} = 0;
     $config = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
-        { use_alternative_play_count => 1 },
+        { use_alternative_play_count => 1, playcount_influence => -80, last_played_influence => -40 },
         {
             as_of_unix_seconds => 123,
             candidate_identity_artifact => {
@@ -169,6 +171,11 @@ is($config->{options}->{listening_history_source}, 'alternative_play_count',
 is($config->{options}->{diagnostic_level}, 'debug',
     'native configuration follows the provider log category level');
 ok(!exists $config->{options}->{aggregate_identity_mode}, 'track-only configuration does not activate catalogue aggregation');
+is($config->{spi_version}, 3, 'native configuration identifies v3');
+is_deeply($config->{selected_channels}, [
+    { channel => 'playcount', policy => 'bounded_influence', weight => -0.8 },
+    { channel => 'last_played', policy => 'bounded_influence', weight => -0.4 },
+], 'active channel selections and weights are supplied by the provider');
 
 {
     no warnings 'redefine';
