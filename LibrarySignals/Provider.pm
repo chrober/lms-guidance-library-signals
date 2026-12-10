@@ -342,19 +342,9 @@ sub guidance_provider_native_spi_config_v1 {
     }
     my $lean_index = $aggregate_enabled && $artist_aggregate_enabled && $index_bundle
         && ($trusted_job_context->{realtime_budget_ms} || 0) > 0;
-    my $controls = guidance_provider_descriptor_v1()->{controls};
-    my @selected_channels = map {
-        +{ channel => $_->{guidance_channel}, policy => 'bounded_influence',
-            weight => (0 + $effective->{$_->{key}}) / 100 }
-    } grep {
-        defined($_->{guidance_channel}) && ($effective->{$_->{key}} || 0)
-            && ($_->{guidance_channel} !~ /^(?:album|artist)_/ || $aggregate_enabled)
-            && ($_->{guidance_channel} !~ /^artist_/ || $artist_aggregate_enabled)
-    } @$controls;
     return {
         id => 'library-signals-guidance',
         spi_version => 3,
-        selected_channels => \@selected_channels,
         program => $status->{program},
         options => {
             as_of_unix_seconds => 0 + $as_of,

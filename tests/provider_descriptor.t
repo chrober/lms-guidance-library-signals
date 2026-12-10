@@ -172,10 +172,7 @@ is($config->{options}->{diagnostic_level}, 'debug',
     'native configuration follows the provider log category level');
 ok(!exists $config->{options}->{aggregate_identity_mode}, 'track-only configuration does not activate catalogue aggregation');
 is($config->{spi_version}, 3, 'native configuration identifies v3');
-is_deeply($config->{selected_channels}, [
-    { channel => 'playcount', policy => 'bounded_influence', weight => -0.8 },
-    { channel => 'last_played', policy => 'bounded_influence', weight => -0.4 },
-], 'active channel selections and weights are supplied by the provider');
+ok(!exists $config->{selected_channels}, 'provider does not decide the host channel weights');
 
 {
     no warnings 'redefine';
