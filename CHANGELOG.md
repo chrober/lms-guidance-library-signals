@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.12
+
+- Retain WARN as the default plugin log level.
+
 ## 0.3.11
 
 - Correct release packaging to use the declared native provider 0.3.5 and
