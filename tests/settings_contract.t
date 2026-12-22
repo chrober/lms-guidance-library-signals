@@ -80,10 +80,11 @@ is_deeply([grep { length } @groups], [
     ('GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS') x 3,
 ], 'provider controls declare ordered shared, track, album and artist groups');
 for my $group (qw(SHARED TRACKS ALBUMS ARTISTS)) {
-    like($template_source, qr/GUIDANCE_LIBRARY_SIGNALS_GROUP_$group/, "$group section is present on provider settings page");
-}
-for my $group (qw(TRACKS ALBUMS ARTISTS)) {
-    like($template_source, qr{<br/><hr style="opacity:0\.4" class="sub-sep"/><br/>\s*<h4>\[% "GUIDANCE_LIBRARY_SIGNALS_GROUP_$group"}, "$group follows a Bliss Mixer-style separator");
+    like($template_source, qr/WRAPPER setting title="GUIDANCE_LIBRARY_SIGNALS_GROUP_$group"/, "$group uses a settings box on the provider page");
+    like($template_source, qr/GUIDANCE_LIBRARY_SIGNALS_GROUP_${group}_DESC/, "$group shows its description on the provider page");
+    my @controls = grep { ($_->{group_label_token} || '') eq "GUIDANCE_LIBRARY_SIGNALS_GROUP_$group" } @{$descriptor->{controls}};
+    ok(@controls && !grep(($_->{group_description_token} || '') ne "GUIDANCE_LIBRARY_SIGNALS_GROUP_${group}_DESC", @controls),
+        "$group controls provide the same description to host pages");
 }
 open my $strings, '<:encoding(UTF-8)', 'LibrarySignals/strings.txt' or die $!;
 my $translations = do { local $/; <$strings> };

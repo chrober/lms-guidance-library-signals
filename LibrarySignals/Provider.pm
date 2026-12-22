@@ -95,23 +95,25 @@ sub guidance_provider_descriptor_v1 {
             (_alternative_play_count_available() ? ({
                 key => 'use_alternative_play_count', type => 'boolean', factory_default => 0,
                 host_overridable => 1, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED',
+                group_description_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED_DESC',
                 label_token => 'GUIDANCE_LIBRARY_SIGNALS_USE_APC',
                 help_token => 'GUIDANCE_LIBRARY_SIGNALS_USE_APC_DESC',
             }) : ()),
-            { %{_control('last_played_horizon_days', 'integer', 30, 1825, 180, undef, 'number')}, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED' },
-            (map { +{ %$_, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS' } } (
+            { %{_control('last_played_horizon_days', 'integer', 30, 1825, 180, undef, 'number')}, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED', group_description_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED_DESC' },
+            (map { +{ %$_, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS', group_description_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS_DESC' } } (
                 _control('playcount_influence', 'integer', -100, 100, 0, 'playcount', 'slider'),
                 _control('last_played_influence', 'integer', -100, 100, 0, 'last_played', 'slider'),
                 _control('library_age_influence', 'integer', -100, 100, 0, 'library_age', 'slider'),
                 _control('library_age_horizon_days', 'integer', 30, 3650, 365, undef, 'number'),
             )),
-            (map { +{ %$_, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS' } } (
+            (map { +{ %$_, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS', group_description_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS_DESC' } } (
                 _control('album_playcount_influence', 'integer', -100, 100, 0, 'album_playcount', 'slider'),
                 _control('album_last_played_influence', 'integer', -100, 100, 0, 'album_last_played', 'slider'),
             )),
             {
                 key => 'artist_identity_mode', type => 'enum',
                 group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS',
+                group_description_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS_DESC',
                 values => [($lab_available ? ('follow_lab') : ()), qw(shared_artist primary_artist)],
                 (!$lab_available ? (unavailable_value_fallbacks => { follow_lab => 'shared_artist' }) : ()),
                 (!$lab_available ? (unavailable_value_fallback_tokens => { follow_lab => 'GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY_FALLBACK' }) : ()),
@@ -125,7 +127,7 @@ sub guidance_provider_descriptor_v1 {
                 label_token => 'GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY',
                 help_token => 'GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY_DESC',
             },
-            (map { +{ %$_, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS' } } (
+            (map { +{ %$_, group_label_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS', group_description_token => 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS_DESC' } } (
                 _control('artist_playcount_influence', 'integer', -100, 100, 0, 'artist_playcount', 'slider'),
                 _control('artist_last_played_influence', 'integer', -100, 100, 0, 'artist_last_played', 'slider'),
             )),

@@ -50,17 +50,33 @@ GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED
 	EN	Shared settings
 	DE	Gemeinsame Einstellungen
 
+GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED_DESC
+	EN	Choose the listening-history source and the shared horizon for last-played weighting.
+	DE	Wählen Sie die Quelle für den Wiedergabeverlauf und den gemeinsamen Zeitraum für die Gewichtung nach letzter Wiedergabe.
+
 GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS
 	EN	Tracks
 	DE	Titel
+
+GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS_DESC
+	EN	Adjust the influence of each track's play count, last-played date and library age.
+	DE	Legen Sie fest, wie stark Wiedergabehäufigkeit, letzte Wiedergabe und Mediatheksalter einzelner Titel die Auswahl beeinflussen.
 
 GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS
 	EN	Albums
 	DE	Alben
 
+GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS_DESC
+	EN	Adjust the influence of listening history across the tracks of each album.
+	DE	Legen Sie fest, wie stark der Wiedergabeverlauf aller Titel eines Albums die Auswahl beeinflusst.
+
 GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS
 	EN	Artists
 	DE	Interpreten
+
+GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS_DESC
+	EN	Choose how artists are identified and adjust the influence of their tracks' listening history.
+	DE	Legen Sie fest, wie Interpreten erkannt werden und wie stark der Wiedergabeverlauf ihrer Titel die Auswahl beeinflusst.
 
 GUIDANCE_LIBRARY_SIGNALS_USE_APC
 	EN	Use Alternative Play Count for listening history
