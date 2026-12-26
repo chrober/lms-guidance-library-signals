@@ -116,6 +116,10 @@ is($descriptor->{native_spi}{provider_id}, 'library-signals-guidance',
     'maps to native provider ID');
 is($descriptor->{native_spi}{spi_version}, 3, 'advertises the native v3 protocol');
 is($descriptor->{native_spi}{protocol}, 'bliss-guidance-jsonl-v3', 'advertises the host-neutral v3 wire protocol');
+is($descriptor->{presentation}{listening_history_logging}{channels}{playcount}, 'playcount',
+    'provider declares its play-count observation role to generic hosts');
+is($descriptor->{presentation}{listening_history_logging}{controls}{last_played_horizon_days}, 'last_played_horizon_days',
+    'provider declares its last-played horizon control role');
 is_deeply(
     $descriptor->{native_spi}{channels},
     {

@@ -95,6 +95,14 @@ sub guidance_provider_descriptor_v1 {
         capabilities => [qw(play_count last_played library_age)],
         scopes => ['global_candidate'],
         settings_schema_version => 3,
+        presentation => {listening_history_logging=>{
+            channels=>{map { $_=>$_ } qw(playcount last_played library_age album_playcount
+                artist_playcount album_last_played artist_last_played)},
+            controls=>{map { $_=>$_ } qw(playcount_influence last_played_influence library_age_influence
+                album_playcount_influence artist_playcount_influence album_last_played_influence
+                artist_last_played_influence last_played_horizon_days library_age_horizon_days)},
+            families=>{listening_playcount=>'listening_playcount', listening_last_played=>'listening_last_played'},
+        }},
         controls => [
             (_alternative_play_count_available() ? ({
                 key => 'use_alternative_play_count', type => 'boolean', factory_default => 0,
