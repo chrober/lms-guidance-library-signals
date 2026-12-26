@@ -10,6 +10,7 @@ BEGIN {
     sub preferences { bless {}, 'LocalPrefs' }
     $INC{'Slim/Utils/Prefs.pm'} = __FILE__;
     package Slim::Web::Settings;
+    sub handler { return 1 }
     $INC{'Slim/Web/Settings.pm'} = __FILE__;
 }
 
