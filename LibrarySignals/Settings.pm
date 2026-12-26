@@ -9,17 +9,12 @@ use Plugins::LibrarySignals::Provider;
 
 my $prefs = Slim::Utils::Prefs::preferences('plugin.guidancelibrarysignals');
 
-my @POLICY_KEYS = qw(
-    playcount_influence
-    album_playcount_influence
-    artist_playcount_influence
-    last_played_influence
-    album_last_played_influence
-    artist_last_played_influence
-    last_played_horizon_days
-    library_age_influence
-    library_age_horizon_days
-);
+sub _policy_keys {
+    my $descriptor = Plugins::LibrarySignals::Provider::guidance_provider_descriptor_v1();
+    return map { $_->{key} } grep {
+        ref($_) eq 'HASH' && ($_->{type} || '') eq 'integer' && $_->{key}
+    } @{$descriptor->{controls} || []};
+}
 
 sub name {
     return 'PLUGIN_LIBRARYSIGNALS_NAME';
@@ -30,7 +25,7 @@ sub page {
 }
 
 sub prefs {
-    return ($prefs, @POLICY_KEYS);
+    return ($prefs, _policy_keys());
 }
 
 sub beforeRender {
@@ -49,6 +44,33 @@ sub beforeRender {
         ? 'shared_artist' : ($prefs->get('artist_identity_mode') || 'follow_lab');
     $params->{prefs}->{use_alternative_play_count} =
         $prefs->get('use_alternative_play_count') ? 1 : 0;
+    $params->{provider_settings_groups} = _settings_groups(
+        Plugins::LibrarySignals::Provider::guidance_provider_descriptor_v1(),
+        $params->{provider_defaults}, $params->{provider_status});
+}
+
+sub _settings_groups {
+    my ($descriptor, $defaults, $status) = @_;
+    my @groups;
+    for my $control (@{$descriptor->{controls} || []}) {
+        my $label = $control->{group_label_token} || '';
+        if (!@groups || $groups[-1]{label_token} ne $label) {
+            push @groups, {label_token=>$label,
+                description_token=>$control->{group_description_token}, controls=>[]};
+        }
+        my $key = $control->{key};
+        my $fallback = ref($status->{effective_default_fallbacks}) eq 'HASH'
+            ? $status->{effective_default_fallbacks}{$key} : undef;
+        my $fallback_tokens = ref($control->{unavailable_value_fallback_tokens}) eq 'HASH'
+            ? $control->{unavailable_value_fallback_tokens} : {};
+        push @{$groups[-1]{controls}}, {%$control,
+            effective_value=>exists($defaults->{$key}) ? $defaults->{$key} : $control->{factory_default},
+            fallback_note_token=>defined($fallback) ? $fallback_tokens->{$fallback} : undef,
+            enum_options=>[map { {value=>$_, label_token=>$control->{option_labels}{$_}} }
+                @{ref($control->{values}) eq 'ARRAY' ? $control->{values} : []}],
+        };
+    }
+    return \@groups;
 }
 
 sub handler {
@@ -74,11 +96,17 @@ sub handler {
             $prefs->set('use_alternative_play_count', $value);
         }
     }
-    for my $key (@POLICY_KEYS) {
+    for my $key ($params->{saveSettings} ? _policy_keys() : ()) {
         my $param = 'pref_' . $key;
-        next unless exists $params->{$param};
+        unless (exists $params->{$param}) {
+            # The base handler writes every registered preference when saving.
+            # Preserve a missing field rather than letting it write undef.
+            $params->{$param} = $prefs->get($key);
+            next;
+        }
         $changed = 1;
-        $prefs->set($key, _clamp($key, $params->{$param}));
+        $params->{$param} = _clamp($key, $params->{$param});
+        $prefs->set($key, $params->{$param});
     }
     if ($changed) {
         my $revision = $prefs->get('settings_revision') || 1;

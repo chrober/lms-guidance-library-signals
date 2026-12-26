@@ -10,11 +10,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install process dependency
-        run: sudo apt-get update && sudo apt-get install -y libproc-background-perl libdbi-perl libdbd-sqlite3-perl
+        run: sudo apt-get update && sudo apt-get install -y libproc-background-perl libdbi-perl libdbd-sqlite3-perl libtemplate-perl
       - name: Run provider contract tests
         run: |
           perl tests/provider_descriptor.t
           perl tests/settings_contract.t
+          perl tests/settings_render.t
           perl tests/plugin_contract.t
           perl tests/exact_credit_worker.t
           perl tests/exact_credit_worker_process.t

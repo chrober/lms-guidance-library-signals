@@ -13,63 +13,26 @@
     <h3>[% "PLUGIN_LIBRARYSIGNALS_DEFAULTS" | string %]</h3>
     <p>[% "PLUGIN_LIBRARYSIGNALS_DEFAULTS_NOTE" | string %]</p>
 
-    [% WRAPPER setting title="GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED" %]
-        <div class="prefDesc">[% "GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED_DESC" | string %]</div>
-        [% IF alternative_play_count_available %]
-            [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_USE_APC" desc="GUIDANCE_LIBRARY_SIGNALS_USE_APC_DESC" %]
-                <input type="checkbox" name="pref_use_alternative_play_count" id="use_alternative_play_count" value="1"[% IF prefs.use_alternative_play_count %] checked="checked"[% END %]>
+    [% FOREACH group IN provider_settings_groups %]
+        [% WRAPPER setting title=group.label_token %]
+            [% IF group.description_token %]<div class="prefDesc">[% group.description_token | string %]</div>[% END %]
+            [% FOREACH control IN group.controls %]
+                [% WRAPPER settingGroup title=control.label_token desc=control.help_token %]
+                    [% IF control.type == 'boolean' %]
+                        <input type="checkbox" name="pref_[% control.key | html %]" id="[% control.key | html %]" value="1"[% IF control.effective_value %] checked="checked"[% END %]>
+                    [% ELSIF control.type == 'enum' %]
+                        <input type="hidden" name="[% control.key | html %]_changed" id="[% control.key | html %]_changed" value="0">
+                        <select name="pref_[% control.key | html %]" id="[% control.key | html %]" onchange="document.getElementById('[% control.key | html %]_changed').value='1'">
+                            [% FOREACH option IN control.enum_options %]
+                                <option value="[% option.value | html %]"[% IF control.effective_value == option.value %] selected="selected"[% END %]>[% IF option.label_token %][% option.label_token | string %][% ELSE %][% option.value | html %][% END %]</option>
+                            [% END %]
+                        </select>
+                        [% IF control.fallback_note_token %]<p>[% control.fallback_note_token | string %]</p>[% END %]
+                    [% ELSE %]
+                        <input type="number" min="[% control.minimum %]" max="[% control.maximum %]" step="[% control.step || 1 %]" class="stdedit[% IF control.render_as == 'slider' %] sliderInput_[% control.minimum %]_[% control.maximum %]_[% control.step || 1 %][% END %]" name="pref_[% control.key | html %]" id="[% control.key | html %]" value="[% control.effective_value | html %]" size="6">
+                    [% END %]
+                [% END %]
             [% END %]
-        [% END %]
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_LAST_PLAYED_HORIZON_DAYS" desc="GUIDANCE_LIBRARY_SIGNALS_LAST_PLAYED_HORIZON_DAYS_DESC" %]
-            <input type="number" min="30" max="1825" step="1" class="stdedit" name="pref_last_played_horizon_days" id="last_played_horizon_days" value="[% prefs.last_played_horizon_days %]" size="6">
-        [% END %]
-    [% END %]
-
-    [% WRAPPER setting title="GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS" %]
-        <div class="prefDesc">[% "GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS_DESC" | string %]</div>
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_PLAYCOUNT_INFLUENCE" desc="GUIDANCE_LIBRARY_SIGNALS_PLAYCOUNT_INFLUENCE_DESC" %]
-            <input type="number" min="-100" max="100" step="1" class="stdedit sliderInput_-100_100_1" name="pref_playcount_influence" id="playcount_influence" value="[% prefs.playcount_influence %]" size="5">
-        [% END %]
-
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_LAST_PLAYED_INFLUENCE" desc="GUIDANCE_LIBRARY_SIGNALS_LAST_PLAYED_INFLUENCE_DESC" %]
-            <input type="number" min="-100" max="100" step="1" class="stdedit sliderInput_-100_100_1" name="pref_last_played_influence" id="last_played_influence" value="[% prefs.last_played_influence %]" size="5">
-        [% END %]
-
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_LIBRARY_AGE_INFLUENCE" desc="GUIDANCE_LIBRARY_SIGNALS_LIBRARY_AGE_INFLUENCE_DESC" %]
-            <input type="number" min="-100" max="100" step="1" class="stdedit sliderInput_-100_100_1" name="pref_library_age_influence" id="library_age_influence" value="[% prefs.library_age_influence %]" size="5">
-        [% END %]
-
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_LIBRARY_AGE_HORIZON_DAYS" desc="GUIDANCE_LIBRARY_SIGNALS_LIBRARY_AGE_HORIZON_DAYS_DESC" %]
-            <input type="number" min="30" max="3650" step="1" class="stdedit" name="pref_library_age_horizon_days" id="library_age_horizon_days" value="[% prefs.library_age_horizon_days %]" size="6">
-        [% END %]
-    [% END %]
-
-    [% WRAPPER setting title="GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS" %]
-        <div class="prefDesc">[% "GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS_DESC" | string %]</div>
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_ALBUM_PLAYCOUNT_INFLUENCE" desc="GUIDANCE_LIBRARY_SIGNALS_ALBUM_PLAYCOUNT_INFLUENCE_DESC" %]
-            <input type="number" min="-100" max="100" step="1" class="stdedit sliderInput_-100_100_1" name="pref_album_playcount_influence" id="album_playcount_influence" value="[% prefs.album_playcount_influence %]" size="5">
-        [% END %]
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_ALBUM_LAST_PLAYED_INFLUENCE" desc="GUIDANCE_LIBRARY_SIGNALS_ALBUM_LAST_PLAYED_INFLUENCE_DESC" %]
-            <input type="number" min="-100" max="100" step="1" class="stdedit sliderInput_-100_100_1" name="pref_album_last_played_influence" id="album_last_played_influence" value="[% prefs.album_last_played_influence %]" size="5">
-        [% END %]
-    [% END %]
-
-    [% WRAPPER setting title="GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS"  %]
-        <div class="prefDesc">[% "GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS_DESC" | string %]</div>
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY" desc="GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY_DESC" %]
-            <input type="hidden" name="artist_identity_changed" id="artist_identity_changed" value="0">
-            <select name="pref_artist_identity_mode" id="artist_identity_mode" onchange="document.getElementById('artist_identity_changed').value='1'">
-                [% IF lab_available %]<option value="follow_lab"[% IF prefs.artist_identity_mode == 'follow_lab' %] selected="selected"[% END %]>[% "GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY_FOLLOW_LAB" | string %]</option>[% END %]
-                <option value="shared_artist"[% IF prefs.artist_identity_mode == 'shared_artist' %] selected="selected"[% END %]>[% "GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY_SHARED" | string %]</option>
-                <option value="primary_artist"[% IF prefs.artist_identity_mode == 'primary_artist' %] selected="selected"[% END %]>[% "GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY_PRIMARY" | string %]</option>
-            </select>
-            [% IF artist_identity_follow_fallback %]<p>[% "GUIDANCE_LIBRARY_SIGNALS_ARTIST_IDENTITY_FALLBACK" | string %]</p>[% END %]
-        [% END %]
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_ARTIST_PLAYCOUNT_INFLUENCE" desc="GUIDANCE_LIBRARY_SIGNALS_ARTIST_PLAYCOUNT_INFLUENCE_DESC" %]
-            <input type="number" min="-100" max="100" step="1" class="stdedit sliderInput_-100_100_1" name="pref_artist_playcount_influence" id="artist_playcount_influence" value="[% prefs.artist_playcount_influence %]" size="5">
-        [% END %]
-        [% WRAPPER settingGroup title="GUIDANCE_LIBRARY_SIGNALS_ARTIST_LAST_PLAYED_INFLUENCE" desc="GUIDANCE_LIBRARY_SIGNALS_ARTIST_LAST_PLAYED_INFLUENCE_DESC" %]
-            <input type="number" min="-100" max="100" step="1" class="stdedit sliderInput_-100_100_1" name="pref_artist_last_played_influence" id="artist_last_played_influence" value="[% prefs.artist_last_played_influence %]" size="5">
         [% END %]
     [% END %]
 [% END %]

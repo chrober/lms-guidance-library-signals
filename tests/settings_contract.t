@@ -22,7 +22,14 @@ use lib '.';
     package Slim::Web::Settings;
     sub import { }
     sub new { bless {}, shift }
-    sub handler { return 1 }
+    sub handler {
+        my ($class, $client, $params) = @_;
+        if ($params->{saveSettings}) {
+            my ($prefs, @keys) = $class->prefs($client);
+            $prefs->set($_, $params->{'pref_' . $_}) for @keys;
+        }
+        return 1;
+    }
     $INC{'Slim/Web/Settings.pm'} = __FILE__;
 
     package Slim::Utils::PluginManager;
@@ -59,19 +66,46 @@ is($render_as{last_played_horizon_days}, 'number',
 is($render_as{library_age_horizon_days}, 'number',
     'library-age horizon declares the plain numeric UI used on the provider page');
 
+{
+    no warnings qw(redefine once);
+    local *Plugins::LibrarySignals::Provider::guidance_provider_status_v1 = sub {
+        return {available=>1, alternative_play_count_available=>1};
+    };
+    my $params = {prefs=>{}};
+    Plugins::LibrarySignals::Settings->beforeRender($params);
+    my $groups = $params->{provider_settings_groups};
+    is_deeply([map { $_->{label_token} } @{ref($groups) eq 'ARRAY' ? $groups : []}], [
+        'GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED', 'GUIDANCE_LIBRARY_SIGNALS_GROUP_TRACKS',
+        'GUIDANCE_LIBRARY_SIGNALS_GROUP_ALBUMS', 'GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS',
+    ], 'provider page derives its ordered groups from the descriptor');
+    my @rendered = map { @{$_->{controls}} } @{ref($groups) eq 'ARRAY' ? $groups : []};
+    is_deeply([map { $_->{key} } @rendered], [map { $_->{key} } @{$descriptor->{controls}}],
+        'provider page derives its control order and availability from the descriptor');
+    my ($slider) = grep { $_->{key} eq 'playcount_influence' } @rendered;
+    is($slider->{render_as}, 'slider', 'provider page gets the slider style from the descriptor');
+    is($slider->{effective_value}, 0, 'provider page preserves an explicit zero value');
+    my $custom = Plugins::LibrarySignals::Settings::_settings_groups({controls=>[
+        {key=>'novel', type=>'integer', group_label_token=>'OTHER',
+            group_description_token=>'OTHER_DESC', factory_default=>3, render_as=>'number'},
+    ]}, {novel=>7}, {});
+    is($custom->[0]{controls}[0]{effective_value}, 7,
+        'a newly declared control appears with its provider value without a template edit');
+    is($custom->[0]{description_token}, 'OTHER_DESC',
+        'a newly declared group supplies its own description');
+}
+
 open my $template, '<', 'LibrarySignals/HTML/EN/plugins/LibrarySignals/settings/librarysignals.html'
     or die "Cannot read settings template: $!";
 my $template_source = do { local $/; <$template> };
 like($template_source, qr/\[% PROCESS settings\/footer\.html %\]/,
     'settings template includes the standard footer with its Save button');
-like($template_source, qr/pref_use_alternative_play_count/,
-    'settings page exposes the provider-owned Alternative Play Count source checkbox');
-like($template_source, qr/alternative_play_count_available/,
-    'settings page renders the Alternative Play Count availability state');
+like($template_source, qr/FOREACH group IN provider_settings_groups/,
+    'settings page renders descriptor-derived groups');
+like($template_source, qr/FOREACH control IN group\.controls/,
+    'settings page renders controls from each descriptor-derived group');
 like($template_source, qr/alternative_play_count_fallback/,
     'settings page reports when a saved APC preference falls back to native Lyrion data');
-like($template_source, qr/name="pref_artist_identity_mode"/, 'settings page exposes artist identity');
-like($template_source, qr/IF lab_available/, 'follow Lab choice is only shown while Lab is available');
+like($template_source, qr/control\.enum_options/, 'settings page renders descriptor-defined enum options');
 my @groups = map { $_->{group_label_token} || '' } @{$descriptor->{controls}};
 is_deeply([grep { length } @groups], [
     ('GUIDANCE_LIBRARY_SIGNALS_GROUP_SHARED') x 2,
@@ -80,8 +114,6 @@ is_deeply([grep { length } @groups], [
     ('GUIDANCE_LIBRARY_SIGNALS_GROUP_ARTISTS') x 3,
 ], 'provider controls declare ordered shared, track, album and artist groups');
 for my $group (qw(SHARED TRACKS ALBUMS ARTISTS)) {
-    like($template_source, qr/WRAPPER setting title="GUIDANCE_LIBRARY_SIGNALS_GROUP_$group"/, "$group uses a settings box on the provider page");
-    like($template_source, qr/GUIDANCE_LIBRARY_SIGNALS_GROUP_${group}_DESC/, "$group shows its description on the provider page");
     my @controls = grep { ($_->{group_label_token} || '') eq "GUIDANCE_LIBRARY_SIGNALS_GROUP_$group" } @{$descriptor->{controls}};
     ok(@controls && !grep(($_->{group_description_token} || '') ne "GUIDANCE_LIBRARY_SIGNALS_GROUP_${group}_DESC", @controls),
         "$group controls provide the same description to host pages");
@@ -91,7 +123,6 @@ my $translations = do { local $/; <$strings> };
 like($translations, qr/GUIDANCE_LIBRARY_SIGNALS_PLAYCOUNT_INFLUENCE\s+EN\s+Track play-count influence\s+DE\s+Einfluss der Titelwiedergaben/, 'play-count label identifies tracks in both languages');
 like($translations, qr/GUIDANCE_LIBRARY_SIGNALS_LAST_PLAYED_INFLUENCE\s+EN\s+Track last-played influence\s+DE\s+Einfluss der letzten Titelwiedergabe/, 'last-played label identifies tracks in both languages');
 for my $key (qw(album_playcount_influence artist_playcount_influence album_last_played_influence artist_last_played_influence)) {
-    like($template_source, qr/name="pref_$key"/, "$key has a provider-owned setting");
     is($render_as{$key}, 'slider', "$key uses the same slider style in hosts");
 }
 unlike($template_source, qr/<h3>\s*\[%\s*"PLUGIN_LIBRARYSIGNALS_STATUS"/,
@@ -119,5 +150,24 @@ is($prefs->get('use_alternative_play_count'), 1,
 Plugins::LibrarySignals::Settings->handler(undef, { saveSettings => 1 });
 is($prefs->get('use_alternative_play_count'), 0,
     'when APC is available, saving an unchecked control disables the setting');
+
+{
+    no warnings qw(redefine once);
+    my $base = Plugins::LibrarySignals::Provider::guidance_provider_descriptor_v1();
+    my @controls = (@{$base->{controls}}, {key=>'novel', type=>'integer',
+        minimum=>0, maximum=>10, factory_default=>3});
+    local *Plugins::LibrarySignals::Provider::guidance_provider_descriptor_v1 = sub {
+        return {%$base, controls=>\@controls};
+    };
+    $prefs->set('novel', 3);
+    $prefs->set('playcount_influence', -40);
+    Plugins::LibrarySignals::Settings->handler(undef, {pref_novel=>7});
+    is($prefs->get('novel'), 3, 'viewing a page with a form value does not save it');
+    Plugins::LibrarySignals::Settings->handler(undef, {saveSettings=>1, pref_novel=>7});
+    is($prefs->get('novel'), 7, 'a newly declared integer control saves without a separate key list');
+    is($prefs->get('playcount_influence'), -40, 'omitted controls retain their existing values when saving');
+    Plugins::LibrarySignals::Settings->handler(undef, {saveSettings=>1, pref_novel=>20});
+    is($prefs->get('novel'), 10, 'a newly declared integer control uses descriptor validation');
+}
 
 done_testing;
