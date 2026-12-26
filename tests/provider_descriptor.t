@@ -129,6 +129,13 @@ is_deeply(
     },
     'publishes stable capability-to-channel mapping',
 );
+my %signal_controls = map { $_->{key} => $_ } @{$descriptor->{controls}};
+for my $key (qw(playcount_influence album_playcount_influence artist_playcount_influence
+        last_played_influence album_last_played_influence artist_last_played_influence)) {
+    is($signal_controls{$key}{guidance_combination}, 'bounded_family', "$key declares bounded family scoring");
+}
+is($signal_controls{library_age_influence}{guidance_combination}, 'independent',
+    'library age combines independently with listening history');
 my ($apc_control) = grep {
     $_->{key} eq 'use_alternative_play_count'
 } @{$descriptor->{controls}};

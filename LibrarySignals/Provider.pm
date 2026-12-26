@@ -167,6 +167,8 @@ sub _control {
         factory_default => $factory_default,
         host_overridable => 1,
         (defined $guidance_channel ? (guidance_channel => $guidance_channel) : ()),
+        (defined $guidance_channel ? (guidance_combination => $guidance_channel eq 'library_age'
+            ? 'independent' : 'bounded_family') : ()),
         (defined $render_as ? (render_as => $render_as) : ()),
         label_token => 'GUIDANCE_LIBRARY_SIGNALS_' . $token,
         help_token => 'GUIDANCE_LIBRARY_SIGNALS_' . $token . '_DESC',
