@@ -29,7 +29,7 @@
                         </select>
                         [% IF control.fallback_note_token %]<p>[% control.fallback_note_token | string %]</p>[% END %]
                     [% ELSE %]
-                        <input type="number" min="[% control.minimum %]" max="[% control.maximum %]" step="[% control.step || 1 %]" class="stdedit[% IF control.render_as == 'slider' %] sliderInput_[% control.minimum %]_[% control.maximum %]_[% control.step || 1 %][% END %]" name="pref_[% control.key | html %]" id="[% control.key | html %]" value="[% control.effective_value | html %]" size="6">
+                        <input type="number" min="[% control.minimum %]" max="[% control.maximum %]" step="[% control.step || 1 %]" class="stdedit[% IF control.render_as == 'slider' %] sliderInput_[% control.minimum %]_[% control.maximum %]_[% control.step || 1 %][% END %]" name="pref_[% control.key | html %]" id="[% control.key | html %]" value="[% control.effective_value | html %]" size="[% IF control.render_as == 'slider' %]5[% ELSE %]6[% END %]">
                     [% END %]
                 [% END %]
             [% END %]
