@@ -50,6 +50,11 @@ sub guidance_provider_native_spi_config_v1 {
     return Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(@_);
 }
 
+sub guidance_provider_acquire_artifacts_v1 {
+    shift;
+    return Plugins::LibrarySignals::Provider::guidance_provider_acquire_artifacts_v1(@_);
+}
+
 sub guidance_provider_log_events_v1 {
     shift;
     return Plugins::LibrarySignals::Provider::guidance_provider_log_events_v1(@_);

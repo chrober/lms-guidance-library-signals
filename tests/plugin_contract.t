@@ -39,6 +39,24 @@ close $strings;
 like($strings_text, qr/PLUGIN_LIBRARYSIGNALS_NAME\s+EN\s+Bliss Guidance: Library Signals/,
     'localized display name uses the Bliss Guidance family name');
 my $descriptor = Plugins::LibrarySignals::Plugin->guidance_provider_descriptor_v1;
+{
+    no warnings 'redefine';
+    my ($received, $result);
+    local *Plugins::LibrarySignals::Provider::guidance_provider_acquire_artifacts_v1 = sub {
+        $received = [@_[0,1]];
+        $_[2]->({available=>1, artifacts=>[]});
+    };
+    my $hook = Plugins::LibrarySignals::Plugin->can('guidance_provider_acquire_artifacts_v1');
+    ok($hook, 'plugin publishes the generic artifact acquisition hook');
+    if ($hook) {
+        Plugins::LibrarySignals::Plugin->guidance_provider_acquire_artifacts_v1({policy=>1}, {job_id=>'j'}, sub { $result=shift });
+        is_deeply($received, [{policy=>1}, {job_id=>'j'}], 'plugin forwards the resolved policy and frozen job context');
+        ok($result->{available}, 'plugin forwards the asynchronous acquisition result');
+    } else {
+        fail('plugin forwards the resolved policy and frozen job context');
+        fail('plugin forwards the asynchronous acquisition result');
+    }
+}
 is($descriptor->{provider_id}, 'library-signals',
     'plugin forwards the public provider descriptor');
 
