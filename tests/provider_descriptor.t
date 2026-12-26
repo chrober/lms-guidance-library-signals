@@ -1,6 +1,8 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
+use JSON::PP qw(decode_json);
 use lib '.';
 
 {
@@ -45,6 +47,47 @@ use lib '.';
 }
 
 require 'LibrarySignals/Provider.pm';
+
+{
+    no warnings 'redefine';
+    my $directory = tempdir(CLEANUP=>1);
+    local *Plugins::LibrarySignals::Provider::_job_artifact_root = sub { $directory };
+    my $result;
+    Plugins::LibrarySignals::Provider::guidance_provider_acquire_artifacts_v1({}, {
+        candidates=>[{candidate_id=>'file:///music/a', lms_urlmd5=>'a' x 32},
+            {candidate_id=>'file:///music/b', lms_urlmd5=>'b' x 32}],
+    }, sub { $result=shift });
+    ok($result->{available}, 'frozen generic candidates produce a provider-owned identity artifact');
+    if ($result->{available}) {
+        my $artifact = $result->{artifacts}[0];
+        open my $fh, '<:raw', $artifact->{path} or die $!;
+        my $content = decode_json(do { local $/; <$fh> });
+        close $fh;
+        is_deeply([map { $_->{candidate_id} } @{$content->{candidates}}],
+            ['file:///music/a','file:///music/b'], 'artifact contains exactly the frozen candidates');
+        my $registered;
+        local *Plugins::LibrarySignals::Provider::guidance_provider_status_v1 = sub {
+            {available=>1, program=>'provider-binary', persist_db=>'persist.db', alternative_play_count_available=>0};
+        };
+        my $config = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1({}, {
+            as_of_unix_seconds=>123, provider_artifacts=>$result->{artifacts},
+            provider_artifact_lease_v1=>$result->{artifact_lease_v1},
+            register_resource_lease_v1=>sub { $registered=shift; 1 },
+        });
+        is($config->{artifacts}[0]{path}, $artifact->{path}, 'native factory consumes the generic artifact');
+        ok($registered && $registered->{durable} && -f $artifact->{path}, 'artifact stays leased until the reader is reaped');
+        $registered->{release}->();
+        ok(!-e $artifact->{path}, 'lease release removes the provider-owned artifact');
+    } else {
+        fail($_) for ('artifact contains exactly the frozen candidates', 'native factory consumes the generic artifact',
+            'artifact stays leased until the reader is reaped', 'lease release removes the provider-owned artifact');
+    }
+    my $bad;
+    Plugins::LibrarySignals::Provider::guidance_provider_acquire_artifacts_v1({}, {
+        candidates=>[{candidate_id=>'same', lms_urlmd5=>'a' x 32}, {candidate_id=>'same', lms_urlmd5=>'b' x 32}],
+    }, sub { $bad=shift });
+    ok(!$bad->{available}, 'ambiguous duplicate candidate IDs fail closed');
+}
 
 {
     no warnings 'redefine';

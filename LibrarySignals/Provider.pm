@@ -3,8 +3,12 @@ package Plugins::LibrarySignals::Provider;
 use strict;
 use warnings;
 use Config qw(%Config);
+use Digest::SHA qw(sha256_hex);
+use Fcntl qw(O_CREAT O_EXCL O_WRONLY);
 use File::Basename qw(dirname);
 use File::Spec::Functions qw(catfile);
+use File::Spec ();
+use File::Temp ();
 use JSON::PP qw(encode_json);
 use Slim::Utils::Prefs;
 
@@ -242,6 +246,53 @@ sub guidance_provider_status_v1 {
     };
 }
 
+sub _job_artifact_root {
+    return Slim::Utils::Prefs::preferences('server')->get('cachedir') || File::Spec->tmpdir();
+}
+
+sub guidance_provider_acquire_artifacts_v1 {
+    my ($resolved_policy, $trusted_context, $callback) = @_;
+    my $candidates = ref($trusted_context) eq 'HASH' ? $trusted_context->{candidates} : undef;
+    return $callback->({available=>0, artifacts=>[], diagnostic=>'frozen candidate identities are unavailable'})
+        unless ref($candidates) eq 'ARRAY';
+    my (@identities, %seen);
+    for my $candidate (@$candidates) {
+        return $callback->({available=>0, artifacts=>[], diagnostic=>'invalid frozen candidate identity'})
+            unless ref($candidate) eq 'HASH' && defined($candidate->{candidate_id}) && !ref($candidate->{candidate_id})
+                && length($candidate->{candidate_id}) && index($candidate->{candidate_id}, "\0") < 0
+                && defined($candidate->{lms_urlmd5}) && !ref($candidate->{lms_urlmd5})
+                && $candidate->{lms_urlmd5} =~ /\A[0-9a-f]{32}\z/i && !$seen{$candidate->{candidate_id}}++;
+        push @identities, {candidate_id=>"$candidate->{candidate_id}", lms_urlmd5=>"$candidate->{lms_urlmd5}"};
+    }
+    my $bytes = JSON::PP->new->utf8->canonical->encode({schema_version=>1,
+        schema_identity=>'eligible-candidate-identities-v1', candidates=>\@identities});
+    my $directory = eval { File::Temp::tempdir('library-signals-job-XXXXXXXX', DIR=>_job_artifact_root()) };
+    return $callback->({available=>0, artifacts=>[], diagnostic=>'cannot create private identity artifact directory'}) unless $directory;
+    my $path = catfile($directory, 'eligible-candidate-identities.json');
+    my $released = 0;
+    my $release = sub {
+        return 1 if $released;
+        unlink($path) or die 'cannot remove private identity artifact' if -e $path || -l $path;
+        rmdir($directory) or die 'cannot remove private identity artifact directory';
+        $released = 1;
+        return 1;
+    };
+    my $fh;
+    unless (sysopen($fh, $path, O_WRONLY | O_CREAT | O_EXCL, 0600)) {
+        $release->();
+        return $callback->({available=>0, artifacts=>[], diagnostic=>'cannot create private identity artifact'});
+    }
+    binmode $fh;
+    my $written = print {$fh} $bytes;
+    my $closed = close $fh;
+    unless ($written && $closed) {
+        $release->();
+        return $callback->({available=>0, artifacts=>[], diagnostic=>'cannot write private identity artifact'});
+    }
+    return $callback->({available=>1, artifacts=>[{kind=>'eligible-candidate-identities-v1', path=>$path,
+        sha256=>sha256_hex($bytes)}], artifact_lease_v1=>{durable=>1, guard=>{directory=>$directory}, release=>$release}});
+}
+
 sub guidance_provider_native_spi_config_v1 {
     my ($resolved_policy, $trusted_job_context) = @_;
     $resolved_policy ||= {};
@@ -251,6 +302,10 @@ sub guidance_provider_native_spi_config_v1 {
         unless $status->{available};
 
     my $artifact = $trusted_job_context->{candidate_identity_artifact};
+    if (ref($artifact) ne 'HASH' && ref($trusted_job_context->{provider_artifacts}) eq 'ARRAY') {
+        ($artifact) = grep { ref($_) eq 'HASH' && ($_->{kind} || '') eq 'eligible-candidate-identities-v1' }
+            @{$trusted_job_context->{provider_artifacts}};
+    }
     die 'Library signals requires a trusted candidate identity artifact'
         unless ref($artifact) eq 'HASH' && $artifact->{path} && $artifact->{sha256};
     die 'Library signals candidate identity artifact must be eligible-candidate-identities-v1'
@@ -344,7 +399,7 @@ sub guidance_provider_native_spi_config_v1 {
     }
     my $lean_index = $aggregate_enabled && $artist_aggregate_enabled && $index_bundle
         && ($trusted_job_context->{realtime_budget_ms} || 0) > 0;
-    return {
+    my $config = {
         id => 'library-signals-guidance',
         spi_version => 3,
         program => $status->{program},
@@ -387,6 +442,17 @@ sub guidance_provider_native_spi_config_v1 {
         ) : ())],
         timeout_ms => $aggregate_enabled ? 30000 : 5000,
     };
+    my $lease = $trusted_job_context->{provider_artifact_lease_v1};
+    if (defined $lease) {
+        my $register = $trusted_job_context->{register_resource_lease_v1};
+        die 'Library Signals artifact requires a durable host lease'
+            unless ref($lease) eq 'HASH' && $lease->{durable} && ref($lease->{guard})
+                && ref($lease->{release}) eq 'CODE' && ref($register) eq 'CODE';
+        my @guards = ($lease->{guard}, ($index_bundle ? $index_bundle->{source_guard} : ()));
+        die 'Cannot register Library Signals artifact lease' unless $register->({durable=>1,
+            guard=>\@guards, release=>$lease->{release}, resources=>[], artifacts=>$config->{artifacts}});
+    }
+    return $config;
 }
 
 sub guidance_provider_log_events_v1 {
