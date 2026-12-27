@@ -146,6 +146,7 @@ sub guidance_provider_descriptor_v1 {
         ],
         native_spi => {
             provider_id => 'library-signals-guidance',
+            realtime_score_deadline_ms => 500,
             spi_version => 3,
             protocol => 'bliss-guidance-jsonl-v3',
             channels => {
