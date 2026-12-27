@@ -348,6 +348,7 @@ ok(!exists $config->{selected_channels}, 'provider does not decide the host chan
     is($lease->{guard}, $bundle->{source_guard}, 'the host retains the source guard for the entire scoring session');
     ok(ref($lease) eq 'HASH' && ref($lease->{is_current}) eq 'CODE' && $lease->{is_current}->(),
         'the host receives the post-score freshness check');
+    ok($lease->{retry_without_optional_resource_v1}, 'the provider permits a generic retry without its optional index');
     my $no_lease = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
         { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
         { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1, exact_credit_index_request => {},
@@ -378,6 +379,14 @@ ok(!exists $config->{selected_channels}, 'provider does not decide the host chan
           candidate_identity_artifact => { kind => 'eligible-candidate-identities-v1', path => 'identities.json', sha256 => ('a' x 64) } },
     );
     ok(!grep($_->{kind} eq 'exact-credit-index-v1', @{$fallback->{artifacts}}), 'timeout retry does not use the index');
+    my $generic_fallback = Plugins::LibrarySignals::Provider::guidance_provider_native_spi_config_v1(
+        { artist_playcount_influence => -50, artist_identity_mode => 'follow_lab' },
+        { as_of_unix_seconds => 123, bounded_signal_families_v1 => 1, exact_credit_index_request => {},
+          realtime_budget_ms => 500, omit_optional_resource_v1 => 1,
+          candidate_identity_artifact => { kind => 'eligible-candidate-identities-v1', path => 'identities.json', sha256 => ('a' x 64) } },
+    );
+    ok(!grep($_->{kind} eq 'exact-credit-index-v1', @{$generic_fallback->{artifacts}}),
+        'generic optional-resource retry also omits the index');
 }
 
 {

@@ -340,7 +340,9 @@ sub guidance_provider_native_spi_config_v1 {
         ? _resolve_artist_identity($effective->{artist_identity_mode}) : 'shared_artist';
     my $index_bundle;
     my $index_request = $trusted_job_context->{exact_credit_index_request};
-    if (!$trusted_job_context->{disable_exact_credit_index_v1} && !ref($index_request) && $artist_aggregate_enabled && defined($artist_mode)
+    my $omit_optional_index = $trusted_job_context->{disable_exact_credit_index_v1}
+        || $trusted_job_context->{omit_optional_resource_v1};
+    if (!$omit_optional_index && !ref($index_request) && $artist_aggregate_enabled && defined($artist_mode)
         && $artist_mode eq 'exact_bliss_credit' && $trusted_job_context->{realtime_budget_ms}
         && $trusted_job_context->{bounded_signal_families_v1}) {
         my $identity = $trusted_job_context->{track_identity_snapshot} || '';
@@ -353,7 +355,7 @@ sub guidance_provider_native_spi_config_v1 {
             } } if $directory;
         }
     }
-    if (!$trusted_job_context->{disable_exact_credit_index_v1} && $artist_aggregate_enabled && defined($artist_mode) && $artist_mode eq 'exact_bliss_credit'
+    if (!$omit_optional_index && $artist_aggregate_enabled && defined($artist_mode) && $artist_mode eq 'exact_bliss_credit'
         && ref($index_request) eq 'HASH') {
         my $result = eval { _request_exact_credit_index($status->{program}, $index_request) };
         if (ref($result) eq 'HASH' && ($result->{state} || '') eq 'ready'
@@ -377,6 +379,7 @@ sub guidance_provider_native_spi_config_v1 {
         && ref($trusted_job_context->{register_freshness_lease_v1}) eq 'CODE'
         && eval { $trusted_job_context->{register_freshness_lease_v1}->({
             guard => $index_bundle->{source_guard}, is_current => $index_bundle->{is_current},
+            retry_without_optional_resource_v1 => 1,
         }) }) {
         $identity_snapshot = $index_bundle->{sources}{identities}{path};
         $identity_sha256 = $index_bundle->{sources}{identities}{sha256};
