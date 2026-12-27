@@ -263,6 +263,17 @@ sub _job_artifact_root {
 
 sub guidance_provider_acquire_artifacts_v1 {
     my ($resolved_policy, $trusted_context, $callback) = @_;
+    # File-backed jobs already have an identity artifact. The host retains
+    # ownership; native preparation still verifies its digest and contents.
+    if (ref($trusted_context) eq 'HASH' && exists $trusted_context->{candidate_identity_artifact}) {
+        my $file = $trusted_context->{candidate_identity_artifact};
+        return $callback->({available=>0, artifacts=>[], diagnostic=>'invalid host candidate inventory'})
+            unless ref($file) eq 'HASH'
+                && ($file->{kind} || '') eq 'eligible-candidate-identities-v1'
+                && !ref($file->{path}) && ($file->{path} || '') =~ /\A[^\0]+\z/
+                && !ref($file->{sha256}) && ($file->{sha256} || '') =~ /\A[0-9a-f]{64}\z/;
+        return $callback->({available=>1, artifacts=>[], diagnostic=>''});
+    }
     my $candidates = ref($trusted_context) eq 'HASH' ? $trusted_context->{candidates} : undef;
     return $callback->({available=>0, artifacts=>[], diagnostic=>'frozen candidate identities are unavailable'})
         unless ref($candidates) eq 'ARRAY';

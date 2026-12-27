@@ -49,6 +49,21 @@ use lib '.';
 require 'LibrarySignals/Provider.pm';
 
 {
+    my $descriptor = {kind=>'eligible-candidate-identities-v1', path=>'/trusted/inventory.json',sha256=>'a' x 64};
+    my $result;
+    Plugins::LibrarySignals::Provider::guidance_provider_acquire_artifacts_v1(
+        {}, {candidate_identity_artifact=>$descriptor}, sub { $result=shift });
+    ok($result->{available},'a trusted host inventory needs no in-memory candidate list');
+    is_deeply($result->{artifacts},[],'host-owned file is not duplicated as a provider artifact');
+    ok(!$result->{artifact_lease_v1},'provider never assumes ownership of the host inventory');
+    for my $bad ({sha256=>'bad'},{path=>''},{kind=>'wrong'}) {
+        Plugins::LibrarySignals::Provider::guidance_provider_acquire_artifacts_v1(
+            {}, {candidate_identity_artifact=>{%$descriptor,%$bad}}, sub { $result=shift });
+        ok(!$result->{available},'invalid host inventory fails closed');
+    }
+}
+
+{
     no warnings 'redefine';
     my $directory = tempdir(CLEANUP=>1);
     local *Plugins::LibrarySignals::Provider::_job_artifact_root = sub { $directory };
