@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Provide local listening and library signals through SPIv3.
+- Reuse host-owned candidate identities during guidance preparation.
+
 ## 0.3.12
 
 - Retain WARN as the default plugin log level.
